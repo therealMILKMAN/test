@@ -10,6 +10,7 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" defer></script>
   <script src="tractor.js" defer></script>
   <script src="harrow.js" defer></script>
+  <script src="audio.js" defer></script>
   <script src="game.js" defer></script>
 </head>
 <body>
@@ -21,7 +22,10 @@
         <span class="brand-icon" aria-hidden="true">◈</span>
         <span>OFFENE WEITE<small>DEIN KLEINES ABENTEUER</small></span>
       </a>
-      <div class="world-label"><span class="live-dot"></span> EINE RUHIGE LANDSCHAFT</div>
+      <div class="topbar-tools">
+      <div class="world-label"><span class="live-dot"></span> 4,61 × 4,56 KM · 1:1</div>
+        <button class="audio-toggle" id="audio-toggle" type="button" aria-label="Naturgeräusche ausschalten" aria-pressed="true" title="Naturgeräusche ausschalten">♬</button>
+      </div>
     </header>
 
     <section class="welcome" id="welcome" aria-labelledby="welcome-title">
@@ -29,13 +33,15 @@
         <span class="eyebrow">DEIN ORT ZUM DURCHATMEN</span>
         <h1 id="welcome-title">Einfach mal<br><span>weiterlaufen.</span></h1>
         <p id="welcome-description">Erkunde die Wiese zu Fuß, sieh dich um und steig in den grünen Traktor ein, wenn du losfahren möchtest.</p>
-        <button class="start-button" id="start-button" type="button">Welt betreten <span aria-hidden="true">→</span></button>
+        <button class="start-button" id="start-button" type="button" disabled>Höhenkarte wird geladen …</button>
         <div class="instructions" aria-label="Steuerung">
           <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen</span>
           <span><kbd>␣</kbd> springen</span>
-          <span><kbd>E</kbd> in den Traktor einsteigen</span>
-          <span><kbd>W</kbd>/<kbd>S</kbd> fahren <kbd>A</kbd>/<kbd>D</kbd> lenken</span>
-          <span><kbd>Q</kbd> Egge kuppeln <kbd>V</kbd> heben / senken</span>
+          <span><kbd>E</kbd> ein- / aussteigen</span>
+          <span><kbd>↵</kbd> Traktor starten</span>
+          <span>Traktor: <kbd>W</kbd> Gas <kbd>S</kbd> Bremse</span>
+          <span><kbd>␣</kbd> Richtung wechseln – auch während der Fahrt</span>
+          <span><kbd>Q</kbd> Egge <kbd>V</kbd> heben / senken</span>
           <span><span class="mouse-icon" aria-hidden="true">↔</span> Maus ziehen: umsehen</span>
         </div>
       </div>
@@ -43,14 +49,48 @@
 
     <div class="hud" id="hud" aria-label="Spielsteuerung" hidden>
       <div class="location"><span class="live-dot"></span><span id="travel-mode">ZU FUSS UNTERWEGS</span></div>
-      <div class="look-hint"><span aria-hidden="true">↔</span> Maus ziehen: umsehen <span class="hint-divider">·</span> Mausrad: zoomen <span class="hint-divider driving-separator">·</span> <span class="driving-hint">Traktor: W/S fahren · A/D lenken · Q kuppeln · V senken</span></div>
+      <div class="look-hint"><span aria-hidden="true">↔</span> Ziehen: umsehen <span class="hint-divider">·</span> Mausrad: zoomen</div>
       <div class="interaction-hint" id="interaction-hint" role="status" aria-live="polite" hidden></div>
       <button class="help-button" id="help-button" type="button" aria-label="Spielanleitung anzeigen">?</button>
     </div>
 
+    <aside class="tractor-dashboard" id="tractor-dashboard" aria-label="Traktorinstrumente" hidden>
+      <div class="dashboard-top"><span id="engine-indicator"><i></i><span id="engine-status">MOTOR AUS</span></span><span>VARIO</span></div>
+      <div class="speed-unit">GESCHWINDIGKEIT <span>km/h</span></div>
+      <div class="speed-readout" id="tractor-speed" aria-live="polite"><span id="speed-integer">0</span><span id="speed-decimal">,0</span></div>
+      <div class="speed-limits"><span>0</span><span>100 km/h</span></div>
+      <div class="rpm-heading"><span>MOTORDREHZAHL</span><span><strong id="engine-rpm">800</strong> <span>U/min</span></span></div>
+      <div class="rpm-scale" role="meter" aria-label="Motordrehzahl" aria-valuemin="0" aria-valuemax="2400" aria-valuenow="0">
+        <i class="rpm-zone" aria-hidden="true"></i><i class="rpm-idle-mark" aria-hidden="true"></i><i class="rpm-working-mark" aria-hidden="true"></i>
+        <i id="rpm-needle" aria-hidden="true"></i>
+      </div>
+      <div class="rpm-scale-labels"><span>0</span><span>800 Leerlauf</span><span>1.800</span><span>2.400 rot</span></div>
+      <div class="engine-stat"><span>BETRIEBSSTUNDEN</span><strong id="engine-hours">0,00 h</strong></div>
+      <div class="dashboard-direction"><span>FAHRTRICHTUNG</span><strong id="gear-direction">F · VORWÄRTS</strong></div>
+      <div class="dashboard-help" id="engine-prompt">ENTER · Motor starten</div>
+    </aside>
+
+    <aside class="minimap-panel" id="minimap-panel" aria-label="Karte und Kompass" hidden>
+      <div class="minimap-heading"><span>KLEINE WELTKARTE</span><span id="minimap-size">4,61 × 4,56 km · 1:1</span></div>
+      <div class="minimap-wrap">
+        <canvas id="minimap" width="220" height="220" aria-label="Geländekarte mit deiner Position und Blickrichtung im Maßstab 1:1"></canvas>
+        <div class="north-compass" aria-label="Norden"><span>N</span><i></i></div>
+      </div>
+      <div class="map-legend"><span><i class="forest-key" aria-hidden="true"></i>WALD</span><span><i class="mountain-key" aria-hidden="true"></i>BERGE</span><span><i class="implement-key" aria-hidden="true"></i>EGGE</span><span id="elevation-range">269–366 m</span></div>
+      <div class="minimap-footer"><span id="map-position">X 0 · Z 0 m</span><span id="map-mode">ZU FUSS</span></div>
+    </aside>
+
     <div class="error-message" id="error-message" role="alert" hidden>
       Die Spielwelt konnte nicht geladen werden. Bitte prüfe deine Internetverbindung und lade die Seite neu.
     </div>
+
+    <section class="desktop-only-notice" aria-labelledby="desktop-only-title">
+      <div class="desktop-notice-card">
+        <span aria-hidden="true">⌨</span>
+        <h2 id="desktop-only-title">Für den PC gemacht</h2>
+        <p>Dieses Spiel braucht einen Computer mit Tastatur und Maus. Öffne es bitte an einem Desktop-PC.</p>
+      </div>
+    </section>
 
     <footer class="footnote"><span>EINE WEITE, OFFENE WELT</span><span>MIT WASD BEWEGEN&nbsp; · &nbsp;SPACE SPRINGEN</span></footer>
   </main>

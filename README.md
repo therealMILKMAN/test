@@ -22,6 +22,12 @@ Eine kleine 3D-Welt mit HTML, JavaScript und [Three.js](https://threejs.org/). D
 - **Q**: die Scheibenegge hinter dem Traktor an- oder abhängen. Zum Abhängen wird die Egge automatisch angehoben.
 - **V**: die angehängte Egge absenken oder heben.
 - Die gelbe Walze dreht sich beim Fahren. Wenn die abgesenkte Egge über den Boden gezogen wird, bleibt ein braunes, bearbeitetes Feld zurück.
+- In der oberen Leiste schaltest du das leise Windrauschen und die einzelnen, unregelmäßigen Vogelrufe ein oder aus. Der Kupplungsklick wird über dasselbe Symbol mit stummgeschaltet; Geräusche starten erst nach Klick auf **„Welt betreten“**.
+- Die Minikarte zeigt deinen genauen Standort und deine Blickrichtung innerhalb der **100 × 100 m** großen Welt. Das **N** und der rote Kompasspfeil markieren Norden.
+
+## Weltkarte und Landschaft
+
+Das begehbare Feld ist auf **100 × 100 m** begrenzt. Ein dichter Mischwald aus Laub- und Nadelbäumen sowie Hügel schirmen den Rand ab; die Minikarte zeigt deine Position und Blickrichtung.
 - **?** oben rechts: Spielanleitung erneut öffnen
 
 ## Modellmaße

@@ -7,16 +7,23 @@ const helpButton = document.querySelector('#help-button');
 const hud = document.querySelector('#hud');
 const travelMode = document.querySelector('#travel-mode');
 const interactionHint = document.querySelector('#interaction-hint');
+const minimapPanel = document.querySelector('#minimap-panel');
+const minimapCanvas = document.querySelector('#minimap');
+const mapPosition = document.querySelector('#map-position');
+const mapMode = document.querySelector('#map-mode');
+const audioToggle = document.querySelector('#audio-toggle');
 const errorMessage = document.querySelector('#error-message');
 
-  if (!window.THREE || !window.createTractor || !window.createDiscHarrow) {
+if (!window.THREE || !window.createTractor || !window.createDiscHarrow || !window.createWorldAudio) {
   errorMessage.hidden = false;
 } else {
   const THREE = window.THREE;
+  const worldAudio = window.createWorldAudio();
+  const minimapContext = minimapCanvas.getContext('2d');
   const scene = new THREE.Scene();
   const skyColor = new THREE.Color('#bbddea');
   scene.background = skyColor;
-  scene.fog = new THREE.Fog(skyColor, 90, 300);
+  scene.fog = new THREE.Fog(skyColor, 57, 112);
 
   const camera = new THREE.PerspectiveCamera(55, 1, .1, 650);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
@@ -31,7 +38,7 @@ const errorMessage = document.querySelector('#error-message');
   scene.add(sun);
 
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(12000, 12000),
+    new THREE.PlaneGeometry(100, 100),
     new THREE.MeshStandardMaterial({ color: '#749e4b', roughness: 1 })
   );
   ground.rotation.x = -Math.PI / 2;
@@ -57,11 +64,11 @@ const errorMessage = document.querySelector('#error-message');
   ];
   grassGeometries.forEach(geometry => {
     grassMaterials.forEach((material, materialIndex) => {
-      const count = materialIndex === 0 ? 1000 : 650;
+      const count = materialIndex === 0 ? 620 : 390;
       const tuft = new THREE.InstancedMesh(geometry, material, count);
       const transform = new THREE.Object3D();
       for (let index = 0; index < count; index++) {
-        transform.position.set((Math.random() - .5) * 470, .13, (Math.random() - .5) * 470);
+        transform.position.set((Math.random() - .5) * 76, .13, (Math.random() - .5) * 76);
         transform.rotation.set(0, Math.random() * Math.PI, (Math.random() - .5) * .24);
         const scale = .55 + Math.random() * .85;
         transform.scale.set(scale, scale, scale);
@@ -79,7 +86,7 @@ const errorMessage = document.querySelector('#error-message');
     new THREE.MeshStandardMaterial({ color: '#93a866', roughness: 1 }),
     new THREE.MeshStandardMaterial({ color: '#819c60', roughness: 1 })
   ];
-  const treeCount = 42;
+  const treeCount = 220;
   const treeTrunks = new THREE.InstancedMesh(trunkGeometry, trunkMaterial, treeCount);
   const crownGeometry = new THREE.IcosahedronGeometry(1, 1);
   const treeCrowns = [0, 1].map(() => new THREE.InstancedMesh(crownGeometry, leafMaterials[1], treeCount));
@@ -111,17 +118,90 @@ const errorMessage = document.querySelector('#error-message');
   scene.add(treeTrunks, ...treeCrowns);
 
   // Broad, sparse tree groups leave a long, unobstructed view across the meadow.
-  for (let index = 0; index < 42; index++) {
-    const angle = Math.random() * Math.PI * 2;
-    const distance = 44 + Math.random() * 190;
-    makeTree(Math.cos(angle) * distance, Math.sin(angle) * distance);
+  const forestMapPoints = [];
+  function forestPoint() {
+    const side = Math.floor(Math.random() * 4);
+    const along = -47 + Math.random() * 94;
+    const inset = 34 + Math.random() * 11;
+    if (side === 0) return { x: along, z: -inset };
+    if (side === 1) return { x: inset, z: along };
+    if (side === 2) return { x: along, z: inset };
+    return { x: -inset, z: along };
   }
+  for (let index = 0; index < treeCount; index++) {
+    const point = forestPoint();
+    forestMapPoints.push(point);
+    makeTree(point.x, point.z, .95 + Math.random() * .7);
+  }
+
+  const pineCount = 250;
+  const pineTrunk = new THREE.InstancedMesh(trunkGeometry, trunkMaterial, pineCount);
+  const pineGeometry = new THREE.ConeGeometry(1, 1, 7);
+  const pineMaterials = [
+    new THREE.MeshStandardMaterial({ color: '#516b48', roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color: '#637c50', roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color: '#425f4c', roughness: 1 })
+  ];
+  const pineCrowns = pineMaterials.map(material => new THREE.InstancedMesh(pineGeometry, material, pineCount));
+  const pineTransform = new THREE.Object3D();
+  for (let index = 0; index < pineCount; index++) {
+    const point = forestPoint();
+    forestMapPoints.push(point);
+    const scale = .82 + Math.random() * .72;
+    pineTransform.position.set(point.x, 0, point.z);
+    pineTransform.rotation.set(0, Math.random() * Math.PI * 2, 0);
+    pineTransform.scale.setScalar(scale);
+    pineTransform.updateMatrix();
+    const trunkTransform = new THREE.Object3D();
+    trunkTransform.position.y = 1.05;
+    trunkTransform.scale.set(.83, 1, .83);
+    trunkTransform.updateMatrix();
+    pineTrunk.setMatrixAt(index, pineTransform.matrix.clone().multiply(trunkTransform.matrix));
+    for (let level = 0; level < pineCrowns.length; level++) {
+      const crown = new THREE.Object3D();
+      crown.position.y = 1.8 + level * .83;
+      crown.scale.set(1.47 - level * .17, 2.2 - level * .12, 1.47 - level * .17);
+      crown.updateMatrix();
+      const treeColor = pineMaterials[Math.floor(Math.random() * pineMaterials.length)].color;
+      pineCrowns[level].setMatrixAt(index, pineTransform.matrix.clone().multiply(crown.matrix));
+      pineCrowns[level].setColorAt(index, treeColor);
+    }
+  }
+  scene.add(pineTrunk, ...pineCrowns);
+
+  const mountainCount = 32;
+  const mountainGeometry = new THREE.ConeGeometry(1, 1, 7);
+  const mountainMaterial = new THREE.MeshStandardMaterial({ color: '#77796d', roughness: 1, flatShading: true });
+  const mountains = new THREE.InstancedMesh(mountainGeometry, mountainMaterial, mountainCount);
+  const mountainTransform = new THREE.Object3D();
+  const mountainMapPoints = [];
+  for (let edge = 0, index = 0; edge < 4; edge++) {
+    for (let section = 0; section < mountainCount / 4; section++, index++) {
+      const along = -45 + section * 12.8 + (Math.random() - .5) * 3;
+      const inset = 44 + Math.random() * 3;
+      const point = edge === 0 ? { x: along, z: -inset }
+        : edge === 1 ? { x: inset, z: along }
+          : edge === 2 ? { x: along, z: inset }
+            : { x: -inset, z: along };
+      const height = 9 + Math.random() * 9;
+      mountainMapPoints.push(point);
+      mountainTransform.position.set(point.x, height / 2 - .08, point.z);
+      mountainTransform.rotation.set(0, Math.random() * Math.PI, 0);
+      mountainTransform.scale.set(7 + Math.random() * 3, height, 7 + Math.random() * 3);
+      mountainTransform.updateMatrix();
+      mountains.setMatrixAt(index, mountainTransform.matrix);
+      mountains.setColorAt(index, new THREE.Color().setHSL(.09 + Math.random() * .04, .1, .32 + Math.random() * .12));
+    }
+  }
+  mountains.instanceMatrix.needsUpdate = true;
+  if (mountains.instanceColor) mountains.instanceColor.needsUpdate = true;
+  scene.add(mountains);
 
   const stoneMaterial = new THREE.MeshStandardMaterial({ color: '#a89b7c', roughness: 1 });
   const stoneGeometry = new THREE.DodecahedronGeometry(1, 0);
   for (let index = 0; index < 34; index++) {
     const angle = Math.random() * Math.PI * 2;
-    const distance = 18 + Math.random() * 205;
+    const distance = 12 + Math.random() * 22;
     const stone = new THREE.Mesh(stoneGeometry, stoneMaterial);
     const scale = .32 + Math.random() * .9;
     stone.position.set(Math.cos(angle) * distance, scale * .55, Math.sin(angle) * distance);
@@ -238,6 +318,82 @@ const errorMessage = document.querySelector('#error-message');
   const keys = new Set();
   const cameraOrbit = { yaw: 0, pitch: .31, distance: 12, target: new THREE.Vector3(0, 0, 0) };
   const tractorControls = { speed: 0, steering: 0 };
+  let lastMinimapRender = -1;
+
+  function drawMinimap() {
+    const context = minimapContext;
+    const size = minimapCanvas.width;
+    const inset = 12;
+    const side = size - inset * 2;
+    const center = size / 2;
+    const unitsToPixels = side / 100;
+    context.clearRect(0, 0, size, size);
+    context.fillStyle = '#a5bb78';
+    context.fillRect(inset, inset, side, side);
+
+    context.save();
+    context.beginPath();
+    context.rect(inset, inset, side, side);
+    context.clip();
+    for (let grid = -40; grid <= 40; grid += 20) {
+      const position = center + grid * unitsToPixels;
+      context.strokeStyle = 'rgba(57, 77, 53, .16)';
+      context.lineWidth = 1;
+      context.beginPath();
+      context.moveTo(position, inset);
+      context.lineTo(position, size - inset);
+      context.moveTo(inset, position);
+      context.lineTo(size - inset, position);
+      context.stroke();
+    }
+    context.fillStyle = '#3c6248';
+    for (const point of forestMapPoints) {
+      const x = center + point.x * unitsToPixels;
+      const y = center + point.z * unitsToPixels;
+      context.beginPath();
+      context.arc(x, y, 1.05 + ((Math.round(point.x * point.z) & 1) ? .5 : 0), 0, Math.PI * 2);
+      context.fill();
+    }
+    context.fillStyle = '#59645b';
+    for (const point of mountainMapPoints) {
+      const x = center + point.x * unitsToPixels;
+      const y = center + point.z * unitsToPixels;
+      context.beginPath();
+      context.moveTo(x, y - 3.2);
+      context.lineTo(x - 3.2, y + 2.5);
+      context.lineTo(x + 3.2, y + 2.5);
+      context.closePath();
+      context.fill();
+    }
+
+    const x = center + THREE.MathUtils.clamp(player.position.x, -50, 50) * unitsToPixels;
+    const y = center + THREE.MathUtils.clamp(player.position.z, -50, 50) * unitsToPixels;
+    const heading = player.inVehicle ? tractor.root.rotation.y : player.heading;
+    context.save();
+    context.translate(x, y);
+    context.rotate(-heading);
+    context.shadowColor = 'rgba(26, 48, 41, .4)';
+    context.shadowBlur = 5;
+    context.fillStyle = player.inVehicle ? '#d8f3d0' : '#fff9e8';
+    context.strokeStyle = '#314937';
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(0, -8);
+    context.lineTo(5.8, 5.5);
+    context.lineTo(0, 3.2);
+    context.lineTo(-5.8, 5.5);
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.restore();
+    context.restore();
+
+    context.strokeStyle = 'rgba(47, 67, 46, .7)';
+    context.lineWidth = 1.5;
+    context.strokeRect(inset, inset, side, side);
+    mapPosition.textContent = `X ${Math.round(player.position.x)} · Z ${Math.round(player.position.z)} m`;
+    mapMode.textContent = player.inVehicle ? 'TRAKTOR' : 'ZU FUSS';
+  }
   const clock = new THREE.Clock();
   let gameStarted = false;
   let elapsed = 0;
@@ -326,6 +482,8 @@ const errorMessage = document.querySelector('#error-message');
     gameStarted = true;
     welcome.classList.add('hidden');
     hud.hidden = false;
+    minimapPanel.hidden = false;
+    if (!worldAudio.muted) worldAudio.start();
     canvas.focus({ preventScroll: true });
     cameraOrbit.yaw = 0;
     cameraOrbit.distance = 12;
@@ -339,8 +497,22 @@ const errorMessage = document.querySelector('#error-message');
     gameStarted = false;
     keys.clear();
     hud.hidden = true;
+    minimapPanel.hidden = true;
     interactionHint.hidden = true;
     welcome.classList.remove('hidden');
+  });
+
+  audioToggle.disabled = !worldAudio.supported;
+  if (!worldAudio.supported) {
+    audioToggle.setAttribute('aria-label', 'Naturgeräusche werden von diesem Browser nicht unterstützt');
+    audioToggle.title = 'Dein Browser unterstützt keine Naturgeräusche';
+  }
+  audioToggle.addEventListener('click', () => {
+    const muted = worldAudio.setMuted(!worldAudio.muted);
+    audioToggle.setAttribute('aria-pressed', String(!muted));
+    audioToggle.setAttribute('aria-label', muted ? 'Naturgeräusche einschalten' : 'Naturgeräusche ausschalten');
+    audioToggle.title = muted ? 'Naturgeräusche einschalten' : 'Naturgeräusche ausschalten';
+    audioToggle.textContent = muted ? '♪' : '♬';
   });
 
   window.addEventListener('keydown', event => {
@@ -349,12 +521,14 @@ const errorMessage = document.querySelector('#error-message');
     if (!event.repeat && event.code === 'KeyQ' && gameStarted && player.inVehicle) {
       if (harrow.attached) {
         harrow.detach();
+        worldAudio.click(false);
       } else {
         const distance = Math.hypot(tractor.root.position.x - harrow.position.x, tractor.root.position.z - harrow.position.z);
         if (Math.abs(tractorControls.speed) > 1.05) {
           interactionHint.textContent = 'Zum Ankuppeln bitte erst anhalten';
         } else if (distance <= 5.8) {
           harrow.attach();
+          worldAudio.click(true);
         } else {
           interactionHint.textContent = 'Langsam rückwärts zur Egge fahren';
         }
@@ -416,6 +590,8 @@ const errorMessage = document.querySelector('#error-message');
       tractor.root.rotation.y -= tractorControls.steering * turnStrength * Math.sign(tractorControls.speed) * .82 * delta;
       tractor.root.position.x -= Math.sin(tractor.root.rotation.y) * tractorControls.speed * delta;
       tractor.root.position.z -= Math.cos(tractor.root.rotation.y) * tractorControls.speed * delta;
+      tractor.root.position.x = THREE.MathUtils.clamp(tractor.root.position.x, -45, 45);
+      tractor.root.position.z = THREE.MathUtils.clamp(tractor.root.position.z, -45, 45);
       tractor.rotateWheels(tractorControls.speed * delta);
       tractor.steer(-tractorControls.steering * .42);
       player.position.copy(tractor.root.position);
@@ -442,6 +618,8 @@ const errorMessage = document.querySelector('#error-message');
       player.velocityZ += (targetZ * 7.2 - player.velocityZ) * blend;
       player.position.x += player.velocityX * delta;
       player.position.z += player.velocityZ * delta;
+      player.position.x = THREE.MathUtils.clamp(player.position.x, -47, 47);
+      player.position.z = THREE.MathUtils.clamp(player.position.z, -47, 47);
       player.walking = magnitude > 0;
 
       if (!player.onGround) {
@@ -497,6 +675,10 @@ const errorMessage = document.querySelector('#error-message');
     elapsed += delta;
     updatePlayer(delta);
     updateCamera(delta);
+    if (elapsed - lastMinimapRender >= .14) {
+      drawMinimap();
+      lastMinimapRender = elapsed;
+    }
     renderer.render(scene, camera);
   }
 

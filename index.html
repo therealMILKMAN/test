@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d1c">
+  <title>Neon Orbit — Space Shooter</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main class="game-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Neon Orbit Startseite"><span class="brand-mark">✦</span> NEON ORBIT</a>
+      <div class="score-card" aria-live="polite"><span class="score-label">PUNKTE</span><strong id="score">0000</strong></div>
+    </header>
+
+    <section class="game-frame" aria-label="Space-Shooter-Spiel">
+      <canvas id="game" width="800" height="540" aria-label="Spielbereich: Weiche den Meteoriten aus und schieße auf sie"></canvas>
+      <div class="screen" id="screen">
+        <div class="screen-card" role="dialog" aria-labelledby="screen-title" aria-describedby="screen-description">
+          <span class="eyebrow" id="eyebrow">EIN KLEINES ARCADE-ABENTEUER</span>
+          <h1 id="screen-title">Bereit zum<br><span>Abheben?</span></h1>
+          <p id="screen-description">Weiche den Meteoriten aus und schieße dir deinen Weg durch die Galaxie.</p>
+          <button id="start-button" class="primary-button" type="button">Spiel starten <span aria-hidden="true">→</span></button>
+          <div class="controls" aria-label="Steuerung">
+            <span><kbd>←</kbd> <kbd>→</kbd> bewegen</span>
+            <span><kbd>Leertaste</kbd> schießen</span>
+          </div>
+        </div>
+      </div>
+    </section>
+    <footer class="footer"><span>ÜBERLEBE SO LANGE DU KANNST</span><span class="status"><i></i> SYSTEM BEREIT</span></footer>
+  </main>
+</body>
+</html>

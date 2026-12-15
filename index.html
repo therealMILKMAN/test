@@ -10,6 +10,7 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" defer></script>
   <script src="tractor.js" defer></script>
   <script src="harrow.js" defer></script>
+  <script src="audio.js" defer></script>
   <script src="game.js" defer></script>
 </head>
 <body>
@@ -21,7 +22,10 @@
         <span class="brand-icon" aria-hidden="true">◈</span>
         <span>OFFENE WEITE<small>DEIN KLEINES ABENTEUER</small></span>
       </a>
-      <div class="world-label"><span class="live-dot"></span> EINE RUHIGE LANDSCHAFT</div>
+      <div class="topbar-tools">
+        <div class="world-label"><span class="live-dot"></span> EINE RUHIGE LANDSCHAFT</div>
+        <button class="audio-toggle" id="audio-toggle" type="button" aria-label="Naturgeräusche ausschalten" aria-pressed="true" title="Naturgeräusche ausschalten">♬</button>
+      </div>
     </header>
 
     <section class="welcome" id="welcome" aria-labelledby="welcome-title">
@@ -43,10 +47,20 @@
 
     <div class="hud" id="hud" aria-label="Spielsteuerung" hidden>
       <div class="location"><span class="live-dot"></span><span id="travel-mode">ZU FUSS UNTERWEGS</span></div>
-      <div class="look-hint"><span aria-hidden="true">↔</span> Maus ziehen: umsehen <span class="hint-divider">·</span> Mausrad: zoomen <span class="hint-divider driving-separator">·</span> <span class="driving-hint">Traktor: W/S fahren · A/D lenken · Q kuppeln · V senken</span></div>
+      <div class="look-hint"><span aria-hidden="true">↔</span> Ziehen: umsehen <span class="hint-divider">·</span> Mausrad: zoomen</div>
       <div class="interaction-hint" id="interaction-hint" role="status" aria-live="polite" hidden></div>
       <button class="help-button" id="help-button" type="button" aria-label="Spielanleitung anzeigen">?</button>
     </div>
+
+    <aside class="minimap-panel" id="minimap-panel" aria-label="Karte und Kompass" hidden>
+      <div class="minimap-heading"><span>KLEINE WELTKARTE</span><span id="minimap-size">100 × 100 m</span></div>
+      <div class="minimap-wrap">
+        <canvas id="minimap" width="220" height="220" aria-label="Minikarte mit deiner Position und Blickrichtung"></canvas>
+        <div class="north-compass" aria-label="Norden"><span>N</span><i></i></div>
+      </div>
+      <div class="map-legend"><span><i class="forest-key" aria-hidden="true"></i>MISCHWALD</span><span><i class="mountain-key" aria-hidden="true"></i>BERGE</span></div>
+      <div class="minimap-footer"><span id="map-position">X 0 · Z 0 m</span><span id="map-mode">ZU FUSS</span></div>
+    </aside>
 
     <div class="error-message" id="error-message" role="alert" hidden>
       Die Spielwelt konnte nicht geladen werden. Bitte prüfe deine Internetverbindung und lade die Seite neu.

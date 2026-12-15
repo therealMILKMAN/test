@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#a9d8ed">
+  <title>Offene Weite — 3D-Welt</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" defer></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main class="world-app">
+    <canvas id="world" aria-label="Eine begehbare, dreidimensionale Landschaft"></canvas>
+
+    <header class="topbar" aria-label="Spielinformationen">
+      <a class="brand" href="#" aria-label="Offene Weite Startseite">
+        <span class="brand-icon" aria-hidden="true">◈</span>
+        <span>OFFENE WEITE<small>DEIN KLEINES ABENTEUER</small></span>
+      </a>
+      <div class="world-label"><span class="live-dot"></span> EINE RUHIGE LANDSCHAFT</div>
+    </header>
+
+    <section class="welcome" id="welcome" aria-labelledby="welcome-title">
+      <div class="welcome-card" role="dialog" aria-labelledby="welcome-title" aria-describedby="welcome-description">
+        <span class="eyebrow">DEIN ORT ZUM DURCHATMEN</span>
+        <h1 id="welcome-title">Einfach mal<br><span>weiterlaufen.</span></h1>
+        <p id="welcome-description">Erkunde die Wiese zu Fuß, sieh dich um und steig in den grünen Traktor ein, wenn du losfahren möchtest.</p>
+        <button class="start-button" id="start-button" type="button">Welt betreten <span aria-hidden="true">→</span></button>
+        <div class="instructions" aria-label="Steuerung">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> laufen / lenken</span>
+          <span><kbd>␣</kbd> springen</span>
+          <span><kbd>E</kbd> ein- / aussteigen</span>
+          <span><span class="mouse-icon" aria-hidden="true">↔</span> Maus ziehen: umsehen</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="hud" id="hud" aria-label="Spielsteuerung" hidden>
+      <div class="location"><span class="live-dot"></span><span id="travel-mode">ZU FUSS UNTERWEGS</span></div>
+      <div class="look-hint"><span aria-hidden="true">↔</span> Maus ziehen: umsehen <span class="hint-divider">·</span> Mausrad: zoomen <span class="hint-divider">·</span> W/S fahren · A/D lenken</div>
+      <div class="interaction-hint" id="interaction-hint" role="status" aria-live="polite" hidden></div>
+      <button class="help-button" id="help-button" type="button" aria-label="Spielanleitung anzeigen">?</button>
+    </div>
+
+    <div class="error-message" id="error-message" role="alert" hidden>
+      Three.js konnte nicht geladen werden. Bitte prüfe deine Internetverbindung und lade die Seite neu.
+    </div>
+
+    <footer class="footnote"><span>EINE WEITE, OFFENE WELT</span><span>MIT WASD BEWEGEN&nbsp; · &nbsp;SPACE SPRINGEN</span></footer>
+  </main>
+</body>
+</html>

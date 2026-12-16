@@ -1,0 +1,34 @@
+# Unreal-Übertragung: Offene Weite
+
+Dieses Verzeichnis ist der Anfang einer eigenständigen Unreal-Engine-Version; das vorhandene Browser-Spiel bleibt unverändert daneben bestehen. Das Grundgerüst ist auf Unreal Engine 5.9 ausgerichtet und enthält eine C++-Spielklasse mit einfacher Traktorsteuerung, Motor-/Drehzahlwerten, Richtungswahl, Maschinensteuerung und einer HUD-Minimarkierung. Die 8-Bit-Höhenkarte liegt als importfähige 16-Bit-RAW-Datei bereit.
+
+## Projekt öffnen
+
+1. Unreal Engine **5.9** und einen passenden C++-Compiler installieren.
+2. `Unreal/OffeneWeite/OffeneWeite.uproject` öffnen und die C++-Module bauen lassen.
+3. Eine neue leere Level-Datei erstellen und speichern.
+4. Im Landscape-Modus **Import from File** wählen und `Content/Import/OffeneWeite_2017.r16` importieren. Die Datei ist **2017 × 2017**, 16-bit little-endian.
+5. Für den Landscape-Import die Skalierung **X 228,67 cm**, **Y 226,19 cm**, **Z 18,79** verwenden. Damit entspricht die Karte näherungsweise 4,61 × 4,56 km und 96,2 m Höhenunterschied.
+6. Das Level als `Content/Maps/OffeneWeite` speichern und in `Config/DefaultEngine.ini` für `GameDefaultMap` und `EditorStartupMap` eintragen. Nach dem Anlegen des Landscapes kann die temporäre flache Testfläche im Traktor-Code entfernt werden.
+
+Die mitgelieferte `Entry`-Startkarte ist im Editor absichtlich leer. Eine schwarze Editor-Ansicht mit nur einem `PlayerStart` ist vor dem Spielstart normal; klicke auf den grünen **Play**-Pfeil, um den zur Laufzeit erzeugten Traktor, Boden, Himmel und Licht zu sehen.
+
+Die RAW-Datei lässt sich bei Bedarf aus der Originalkarte erneut erzeugen:
+
+```sh
+python3 Unreal/Tools/convert_heightmap.py
+```
+
+## Steuerung im Prototyp
+
+- Zu Fuß: **W / A / S / D** bewegen, **F** sprinten, **Maus** umsehen, **Leertaste** springen.
+- Neben dem Traktor **E** drücken, um einzusteigen. Zum Aussteigen Motor stoppen und wieder **E** drücken.
+- Im Traktor: **W / S** Gas und bremsen, **A / D** lenken, **Leertaste** Fahrtrichtung wechseln.
+- **Enter** startet oder stoppt den Motor.
+- **Q** kuppelt die Egge im Umkreis von 5,8 m an oder ab; **V** hebt oder senkt sie.
+- Beim Spielstart erscheint zuerst ein Menü; die Weltobjekte werden erst mit **Spiel starten** erzeugt. **Spiel laden** lädt den gespeicherten Spieler- und Traktorstand. Mit **P** öffnest du im Spiel das Menü, speicherst über **Spiel speichern** oder kehrst über **Weiterspielen** zurück. **ESC** bleibt Unreal-Play-in-Editor zum Stoppen vorbehalten.
+- Wenn du aus dem fahrenden Traktor aussteigst oder etwa **0,65 Sekunden** kein Gas gibst, bremst er automatisch; selbst bei Höchstgeschwindigkeit steht er in ungefähr **1,6 Sekunden**. Der Motor bleibt dabei an.
+- In den Einstellungen lässt sich die Master-Lautstärke per Klick auf den Regler ändern und zwischen **randlosem Vollbild** und **Fenster** umschalten. Die Optionen werden zusammen mit dem Spielstand im Unreal-Save-Slot gespeichert.
+- Unter **Tastenbelegung** sind die Aktionen für **zu Fuß** und **Traktor** getrennt. Aktion anklicken und eine neue Taste drücken; **Rücktaste** bricht die Tastenaufnahme ab. Neue Belegungen werden in Unreal `Input.ini` gespeichert.
+
+Das Fahrzeug und die Egge sind derzeit Platzhalter aus Unreal-Grundformen; die Egge erzeugt noch keine bearbeitete Bodentextur. Das HUD ist ein einfacher C++-Entwurf, keine finale UI. Diese Umgebung enthält weder Unreal Editor noch UnrealBuildTool oder einen C++-Compiler, daher konnte das Projekt hier nicht kompiliert, im Editor geöffnet oder als PC-Build getestet werden. Das Höhenkartenformat und die Importparameter folgen der [Epic-Dokumentation zum Landscape-Höhenkartenimport](https://dev.epicgames.com/documentation/unreal-engine/importing-and-exporting-landscape-heightmaps-in-unreal-engine).

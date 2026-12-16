@@ -1,0 +1,286 @@
+#include "OffeneWeitePlayerCharacter.h"
+#include "OffeneWeiteTractor.h"
+#include "Camera/CameraComponent.h"
+#include "Engine/Scene.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/InputComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/DirectionalLight.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "Engine/SkyLight.h"
+#include "Engine/StaticMeshActor.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "UObject/ConstructorHelpers.h"
+
+AOffeneWeitePlayerCharacter::AOffeneWeitePlayerCharacter()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	GetCapsuleComponent()->InitCapsuleSize(42.f, 92.f);
+	GetCharacterMovement()->MaxWalkSpeed = 440.f;
+	GetCharacterMovement()->JumpZVelocity = 450.f;
+	GetCharacterMovement()->AirControl = .3f;
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PlayerBody"));
+	Body->SetupAttachment(GetCapsuleComponent());
+	if (CubeMesh.Succeeded()) Body->SetStaticMesh(CubeMesh.Object);
+	Body->SetRelativeLocation(FVector(0.f, 0.f, -5.f));
+	Body->SetRelativeScale3D(FVector(.36f, .24f, .62f));
+	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Head = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PlayerHead"));
+	Head->SetupAttachment(GetCapsuleComponent());
+	if (SphereMesh.Succeeded()) Head->SetStaticMesh(SphereMesh.Object);
+	Head->SetRelativeLocation(FVector(0.f, 0.f, 66.f));
+	Head->SetRelativeScale3D(FVector(.22f));
+	Head->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
+	CameraBoom->SetupAttachment(GetCapsuleComponent());
+	CameraBoom->TargetArmLength = 520.f;
+	CameraBoom->SetRelativeLocation(FVector(0.f, 0.f, 42.f));
+	CameraBoom->SetRelativeRotation(FRotator(-12.f, 0.f, 0.f));
+	CameraBoom->bUsePawnControlRotation = true;
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	Camera->SetupAttachment(CameraBoom);
+	Camera->bUsePawnControlRotation = false;
+	Camera->PostProcessSettings.bOverride_AutoExposureMethod = true;
+	Camera->PostProcessSettings.AutoExposureMethod = EAutoExposureMethod::AEM_Manual;
+	Camera->PostProcessSettings.bOverride_AutoExposureBias = true;
+	Camera->PostProcessSettings.AutoExposureBias = -1.f;
+	AutoPossessPlayer = EAutoReceiveInput::Player0;
+}
+
+void AOffeneWeitePlayerCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	SetActorHiddenInGame(true);
+	GetCharacterMovement()->DisableMovement();
+}
+
+void AOffeneWeitePlayerCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!bWorldInitialized || IsHidden()) return;
+	const FVector Position = GetActorLocation();
+	const FVector BoundedPosition(FMath::Clamp(Position.X, -199500.f, 199500.f), FMath::Clamp(Position.Y, -199500.f, 199500.f), Position.Z);
+	if (!Position.Equals(BoundedPosition, .1f))
+	{
+		SetActorLocation(BoundedPosition, false, nullptr, ETeleportType::TeleportPhysics);
+		GetCharacterMovement()->StopMovementImmediately();
+	}
+}
+
+void AOffeneWeitePlayerCharacter::StartWorld()
+{
+	if (bWorldInitialized) return;
+	bWorldInitialized = true;
+	SetActorHiddenInGame(false);
+	SetActorEnableCollision(true);
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	AddBasicLightAndGround();
+	FHitResult GroundHit;
+	const FVector TraceStart = GetActorLocation() + FVector(0.f, 0.f, 5000.f);
+	const FVector TraceEnd = GetActorLocation() - FVector(0.f, 0.f, 5000.f);
+	if (GetWorld()->LineTraceSingleByChannel(GroundHit, TraceStart, TraceEnd, ECC_Visibility))
+		SetActorLocation(GroundHit.ImpactPoint + FVector(0.f, 0.f, 94.f), false, nullptr, ETeleportType::TeleportPhysics);
+	for (int32 Index = 0; Index < 2; ++Index)
+	{
+		const FVector SpawnLocation = GetActorLocation() + FVector(Index == 0 ? 900.f : -900.f, 0.f, 0.f);
+		if (AOffeneWeiteTractor* NewTractor = GetWorld()->SpawnActor<AOffeneWeiteTractor>(SpawnLocation, FRotator::ZeroRotator))
+		{
+			NewTractor->SetVehicleIndex(Index);
+			NewTractor->SetCameraSensitivity(CameraSensitivity);
+			NewTractor->SetDriver(this);
+			Tractors.Add(NewTractor);
+		}
+	}
+	SetActiveTractorIndex(0);
+}
+
+void AOffeneWeitePlayerCharacter::AddBasicLightAndGround()
+{
+	GetWorld()->SpawnActor<ASkyAtmosphere>(FVector::ZeroVector, FRotator::ZeroRotator);
+	if (ADirectionalLight* Sun = GetWorld()->SpawnActor<ADirectionalLight>(FVector(-5000.f, -5000.f, 8000.f), FRotator(-45.f, -35.f, 0.f)))
+	{
+		Sun->GetLightComponent()->SetMobility(EComponentMobility::Movable);
+		Sun->GetLightComponent()->SetIntensity(100000.f);
+	}
+	AStaticMeshActor* Ground = GetWorld()->SpawnActor<AStaticMeshActor>(FVector(0.f, 0.f, -8.f), FRotator::ZeroRotator);
+	if (Ground)
+	{
+		UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
+		if (Plane)
+		{
+			UStaticMeshComponent* GroundMesh = Ground->GetStaticMeshComponent();
+			GroundMesh->SetMobility(EComponentMobility::Movable);
+			GroundMesh->SetStaticMesh(Plane);
+			Ground->SetActorScale3D(FVector(4000.f, 4000.f, 1.f));
+			UMaterialInterface* GrassBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+			if (GrassBase)
+			{
+				UMaterialInstanceDynamic* Grass = UMaterialInstanceDynamic::Create(GrassBase, GroundMesh);
+				if (Grass) Grass->SetVectorParameterValue(TEXT("Color"), FLinearColor(.11f, .24f, .065f, 1.f));
+				GroundMesh->SetMaterial(0, Grass ? static_cast<UMaterialInterface*>(Grass) : GrassBase);
+			}
+		}
+	}
+	UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UMaterialInterface* GrassBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (CubeMesh)
+	{
+		const auto AddWorldEdge = [this, CubeMesh, GrassBase](FVector Location, FVector Scale)
+		{
+			AStaticMeshActor* Edge = GetWorld()->SpawnActor<AStaticMeshActor>(Location, FRotator::ZeroRotator);
+			if (!Edge) return;
+			UStaticMeshComponent* Mesh = Edge->GetStaticMeshComponent();
+			Mesh->SetMobility(EComponentMobility::Movable);
+			Mesh->SetStaticMesh(CubeMesh);
+			Mesh->SetCollisionProfileName(TEXT("BlockAll"));
+			Edge->SetActorScale3D(Scale);
+			if (GrassBase)
+			{
+				UMaterialInstanceDynamic* BorderMaterial = UMaterialInstanceDynamic::Create(GrassBase, Mesh);
+				if (BorderMaterial) BorderMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(.065f, .14f, .04f, 1.f));
+				Mesh->SetMaterial(0, BorderMaterial ? static_cast<UMaterialInterface*>(BorderMaterial) : GrassBase);
+			}
+		};
+		AddWorldEdge(FVector(0.f, 199900.f, 300.f), FVector(4000.f, 1.f, 6.f));
+		AddWorldEdge(FVector(0.f, -199900.f, 300.f), FVector(4000.f, 1.f, 6.f));
+		AddWorldEdge(FVector(199900.f, 0.f, 300.f), FVector(1.f, 4000.f, 6.f));
+		AddWorldEdge(FVector(-199900.f, 0.f, 300.f), FVector(1.f, 4000.f, 6.f));
+	}
+	if (ASkyLight* Ambient = GetWorld()->SpawnActor<ASkyLight>(FVector::ZeroVector, FRotator::ZeroRotator))
+	{
+		Ambient->GetLightComponent()->SetMobility(EComponentMobility::Movable);
+		Ambient->GetLightComponent()->SetIntensity(.8f);
+		Ambient->GetLightComponent()->RecaptureSky();
+	}
+}
+
+void AOffeneWeitePlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	Super::SetupPlayerInputComponent(PlayerInputComponent);
+	PlayerInputComponent->BindAxis(TEXT("WalkForward"), this, &AOffeneWeitePlayerCharacter::MoveForward);
+	PlayerInputComponent->BindAxis(TEXT("WalkRight"), this, &AOffeneWeitePlayerCharacter::MoveRight);
+	PlayerInputComponent->BindAction(TEXT("Jump"), IE_Pressed, this, &AOffeneWeitePlayerCharacter::StartJump);
+	PlayerInputComponent->BindAction(TEXT("Sprint"), IE_Pressed, this, &AOffeneWeitePlayerCharacter::StartSprinting);
+	PlayerInputComponent->BindAction(TEXT("Sprint"), IE_Released, this, &AOffeneWeitePlayerCharacter::StopSprinting);
+	PlayerInputComponent->BindAction(TEXT("EnterVehicle"), IE_Pressed, this, &AOffeneWeitePlayerCharacter::EnterTractor);
+	PlayerInputComponent->BindAction(TEXT("SwitchVehicle"), IE_Pressed, this, &AOffeneWeitePlayerCharacter::SwitchVehicleFromFoot);
+	PlayerInputComponent->BindAxis(TEXT("LookYaw"), this, &AOffeneWeitePlayerCharacter::TurnYaw);
+	PlayerInputComponent->BindAxis(TEXT("LookPitch"), this, &AOffeneWeitePlayerCharacter::TurnPitch);
+	PlayerInputComponent->BindAxis(TEXT("CameraZoom"), this, &AOffeneWeitePlayerCharacter::ZoomCamera);
+}
+
+void AOffeneWeitePlayerCharacter::MoveForward(float Value)
+{
+	if (Controller && FMath::Abs(Value) > .01f)
+	{
+		const FRotator YawRotation(0.f, Controller->GetControlRotation().Yaw, 0.f);
+		AddMovementInput(FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X), Value);
+	}
+}
+
+void AOffeneWeitePlayerCharacter::MoveRight(float Value)
+{
+	if (Controller && FMath::Abs(Value) > .01f)
+	{
+		const FRotator YawRotation(0.f, Controller->GetControlRotation().Yaw, 0.f);
+		AddMovementInput(FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y), Value);
+	}
+}
+
+void AOffeneWeitePlayerCharacter::StartJump() { Jump(); }
+void AOffeneWeitePlayerCharacter::StartSprinting() { SetSprinting(true); }
+void AOffeneWeitePlayerCharacter::StopSprinting() { SetSprinting(false); }
+void AOffeneWeitePlayerCharacter::SetSprinting(bool bShouldSprint)
+{
+	bSprinting = bShouldSprint;
+	GetCharacterMovement()->MaxWalkSpeed = bSprinting ? 760.f : 440.f;
+}
+void AOffeneWeitePlayerCharacter::TurnYaw(float Value) { AddControllerYawInput(Value * CameraSensitivity); }
+void AOffeneWeitePlayerCharacter::TurnPitch(float Value) { AddControllerPitchInput(Value * CameraSensitivity); }
+void AOffeneWeitePlayerCharacter::ZoomCamera(float Value)
+{
+	if (FMath::Abs(Value) > KINDA_SMALL_NUMBER)
+		CameraBoom->TargetArmLength = FMath::Clamp(CameraBoom->TargetArmLength - Value * 110.f * CameraSensitivity, 220.f, 900.f);
+}
+
+void AOffeneWeitePlayerCharacter::SetCameraSensitivity(float Value)
+{
+	CameraSensitivity = FMath::Clamp(Value, .2f, 3.f);
+	for (AOffeneWeiteTractor* Vehicle : Tractors) if (Vehicle) Vehicle->SetCameraSensitivity(CameraSensitivity);
+}
+
+void AOffeneWeitePlayerCharacter::SetActiveTractorIndex(int32 Index)
+{
+	if (Tractors.IsEmpty()) return;
+	ActiveTractorIndex = (Index % Tractors.Num() + Tractors.Num()) % Tractors.Num();
+	Tractor = Tractors[ActiveTractorIndex];
+}
+
+void AOffeneWeitePlayerCharacter::SwitchVehicle(AOffeneWeiteTractor* CurrentTractor)
+{
+	if (Tractors.Num() < 2 || !CurrentTractor) return;
+	APlayerController* PC = Cast<APlayerController>(CurrentTractor->GetController());
+	if (!PC) return;
+	CurrentTractor->SetDriverVisible(false);
+	CurrentTractor->SetDriverVisible(false);
+	CurrentTractor->SetDriverVisible(false);
+	SetActiveTractorIndex(CurrentTractor->GetVehicleIndex() + 1);
+	if (Tractor)
+	{
+		Tractor->SetDriver(this);
+		Tractor->SetDriverVisible(true);
+		PC->Possess(Tractor);
+	}
+}
+
+void AOffeneWeitePlayerCharacter::SwitchVehicleFromFoot()
+{
+	APlayerController* PC = Cast<APlayerController>(Controller);
+	if (!PC || Tractors.Num() < 2) return;
+	SetActiveTractorIndex(ActiveTractorIndex + 1);
+	if (Tractor)
+	{
+		Tractor->SetDriver(this);
+		Tractor->SetDriverVisible(true);
+		PC->Possess(Tractor);
+		SetDrivingState(true);
+	}
+}
+
+void AOffeneWeitePlayerCharacter::EnterTractor()
+{
+	APlayerController* PlayerController = Cast<APlayerController>(Controller);
+	if (!PlayerController) return;
+	AOffeneWeiteTractor* Closest = nullptr;
+	float ClosestDistance = 450.f;
+	for (AOffeneWeiteTractor* Vehicle : Tractors)
+	{
+		if (!Vehicle) continue;
+		const float Distance = FVector::Dist2D(GetActorLocation(), Vehicle->GetActorLocation());
+		if (Distance <= ClosestDistance) { Closest = Vehicle; ClosestDistance = Distance; }
+	}
+	if (!Closest) return;
+	SetActiveTractorIndex(Closest->GetVehicleIndex());
+	Tractor->SetDriver(this);
+	Tractor->SetDriverVisible(true);
+	PlayerController->Possess(Tractor);
+	SetDrivingState(true);
+}
+
+void AOffeneWeitePlayerCharacter::SetDrivingState(bool bDriving)
+{
+	SetActorHiddenInGame(bDriving);
+	SetActorEnableCollision(!bDriving);
+	if (bDriving) GetCharacterMovement()->DisableMovement();
+	else GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+}

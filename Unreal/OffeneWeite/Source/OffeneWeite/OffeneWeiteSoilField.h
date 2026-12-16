@@ -1,0 +1,70 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "OffeneWeiteSoilField.generated.h"
+
+class UInstancedStaticMeshComponent;
+class USceneComponent;
+
+UCLASS()
+class OFFENEWEITE_API AOffeneWeiteSoilField : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AOffeneWeiteSoilField();
+	virtual void Tick(float DeltaSeconds) override;
+
+	static void Cultivate(UWorld* World, const FVector& Start, const FVector& End, float Width);
+	static AOffeneWeiteSoilField* Find(UWorld* World);
+	bool IsCultivatedAtWorldPosition(const FVector& WorldPosition) const;
+	bool IsMapCellCultivated(int32 MapCellX, int32 MapCellY) const;
+	bool RecordSeedAtWorldPosition(const FVector& WorldPosition);
+	void RecordSeedFurrowAtWorldPosition(const FVector& WorldPosition, const FVector& Across, float WidthCm);
+	bool IsSeededAtWorldPosition(const FVector& WorldPosition) const;
+	bool ExportCultivatedSoil(TArray<uint8>& OutData) const;
+	bool ImportCultivatedSoil(const TArray<uint8>& InData);
+	void ClearCultivatedSoil();
+	bool HasUnsavedSoil() const { return bUnsavedSoil; }
+	void MarkSoilSaved() { bUnsavedSoil = false; }
+
+private:
+	struct FSoilRun
+	{
+		int32 Start = 0;
+		int32 End = 0;
+		int32 FirstRow = 0;
+		int32 EndRow = 0;
+	};
+	bool SetRasterCell(TMap<FIntPoint, TArray<uint8>>& Tiles, int32 FineX, int32 FineY);
+	void AddVisibleSoilCell(int32 FineX, int32 FineY);
+	void AddVisibleSeedCell(int32 FineX, int32 FineY);
+	void RefreshVisibleGround(const FVector& Center);
+	void AddSoilRuns(const FVector& Center);
+	void AddTileInstances(const TMap<FIntPoint, TArray<uint8>>& Tiles, const FVector& Center, UInstancedStaticMeshComponent* Component, TSet<FIntPoint>& VisibleCells, float ZOffset, float MeshScale);
+	void UpdateVisibleCell(const FVector& WorldPosition);
+
+	UPROPERTY()
+	TObjectPtr<USceneComponent> Root;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> SoilCells;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> SeedCells;
+
+	TMap<FIntPoint, TArray<uint8>> CultivatedTiles;
+	TMap<FIntPoint, TArray<uint8>> SeedTiles;
+	TSet<FIntPoint> CultivatedMapCells;
+	TSet<FIntPoint> VisibleSeedCells;
+	bool bSoilVisualsDirty = true;
+	FVector ViewCenter = FVector::ZeroVector;
+	FIntPoint ViewAnchor = FIntPoint(MAX_int32, MAX_int32);
+	float VisualRefreshSeconds = 0.f;
+	bool bHasViewAnchor = false;
+	bool bUnsavedSoil = false;
+	static constexpr int32 SoilTileCells = 400;
+	static constexpr int32 SoilTileBytes = SoilTileCells * SoilTileCells / 8;
+	static constexpr float SoilRasterCellCm = 2.5f;
+	static constexpr float ViewRadiusCm = 9600.f;
+	static constexpr float ViewAnchorSpacingCm = 500.f;
+};

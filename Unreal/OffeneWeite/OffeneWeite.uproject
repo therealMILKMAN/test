@@ -1,0 +1,13 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.9",
+  "Category": "Games",
+  "Description": "PC-Traktorspiel auf Grundlage von Offene Weite.",
+  "Modules": [
+    {
+      "Name": "OffeneWeite",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/HUD.h"
+#include "OffeneWeiteHUD.generated.h"
+
+UCLASS()
+class OFFENEWEITE_API AOffeneWeiteHUD : public AHUD
+{
+	GENERATED_BODY()
+	virtual void BeginPlay() override;
+	virtual void DrawHUD() override;
+
+private:
+	void HandleMenuClick();
+	void HandleMenuToggle();
+	void DrawMainMenu();
+};

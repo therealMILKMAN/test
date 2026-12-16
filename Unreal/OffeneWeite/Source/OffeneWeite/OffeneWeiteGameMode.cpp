@@ -1,0 +1,235 @@
+#include "OffeneWeiteGameMode.h"
+#include "OffeneWeiteHUD.h"
+#include "OffeneWeitePlayerCharacter.h"
+#include "OffeneWeiteSaveGame.h"
+#include "OffeneWeiteTractor.h"
+#include "AudioDevice.h"
+#include "Engine/Engine.h"
+#include "GameFramework/GameUserSettings.h"
+#include "GameFramework/PlayerController.h"
+#include "EngineUtils.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
+
+AOffeneWeiteGameMode::AOffeneWeiteGameMode()
+{
+	DefaultPawnClass = AOffeneWeitePlayerCharacter::StaticClass();
+	HUDClass = AOffeneWeiteHUD::StaticClass();
+}
+
+void AOffeneWeiteGameMode::BeginPlay()
+{
+	Super::BeginPlay();
+	ReadSaveSlot();
+	SetMenuInput(true);
+	ApplyAudioVolume();
+	ApplyWindowMode();
+}
+
+AOffeneWeitePlayerCharacter* AOffeneWeiteGameMode::GetPlayerCharacter() const
+{
+	if (!GetWorld()) return nullptr;
+	for (TActorIterator<AOffeneWeitePlayerCharacter> It(GetWorld()); It; ++It) return *It;
+	return nullptr;
+}
+
+void AOffeneWeiteGameMode::SetMenuInput(bool bShowMenu)
+{
+	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+	{
+		FInputModeGameAndUI InputMode;
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		InputMode.SetHideCursorDuringCapture(false);
+		PC->SetInputMode(InputMode);
+		PC->bShowMouseCursor = bShowMenu;
+		PC->SetIgnoreMoveInput(bShowMenu);
+		PC->SetIgnoreLookInput(bShowMenu);
+	}
+}
+
+void AOffeneWeiteGameMode::StartNewGame()
+{
+	if (bWorldStarted) { ContinueGame(); return; }
+	if (AOffeneWeitePlayerCharacter* Player = GetPlayerCharacter())
+	{
+		Player->StartWorld();
+		bWorldStarted = true;
+		bMainMenuOpen = false;
+		SetMenuInput(false);
+	}
+}
+
+void AOffeneWeiteGameMode::LoadSavedGame()
+{
+	if (!bHasSavedGame || !SaveData) return;
+	if (!bWorldStarted)
+	{
+		if (AOffeneWeitePlayerCharacter* Player = GetPlayerCharacter())
+		{
+			Player->StartWorld();
+			bWorldStarted = true;
+		}
+	}
+	if (AOffeneWeitePlayerCharacter* Player = GetPlayerCharacter())
+	{
+		Player->SetActorLocation(SaveData->PlayerLocation, false, nullptr, ETeleportType::TeleportPhysics);
+		Player->SetCameraSensitivity(SaveData->CameraSensitivity);
+		const TArray<TObjectPtr<AOffeneWeiteTractor>>& Tractors = Player->GetTractors();
+		for (int32 Index = 0; Index < Tractors.Num(); ++Index)
+		{
+			AOffeneWeiteTractor* Tractor = Tractors[Index];
+			if (!Tractor) continue;
+			const FVector Location = SaveData->TractorLocations.IsValidIndex(Index)
+				? SaveData->TractorLocations[Index]
+				: Index == 0 ? SaveData->TractorLocation : Tractor->GetActorLocation();
+			Tractor->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+			Tractor->SetCameraSensitivity(SaveData->CameraSensitivity);
+			if (SaveData->MachineLocations.IsValidIndex(Index)) Tractor->SetMachineMapLocation(SaveData->MachineLocations[Index]);
+			else if (Index == 0) Tractor->SetMachineMapLocation(SaveData->MachineLocation);
+			if (SaveData->TractorDirections.IsValidIndex(Index)) Tractor->SetReverseSelected(SaveData->TractorDirections[Index] != 0);
+			else if (Index == 0) Tractor->SetReverseSelected(SaveData->bReverseSelected);
+		}
+		Player->SetActiveTractorIndex(SaveData->ActiveTractorIndex);
+		if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+		{
+			if (SaveData->bWasDriving)
+			{
+				if (AOffeneWeiteTractor* Tractor = Player->GetTractor())
+				{
+					Tractor->SetDriver(Player);
+					PC->Possess(Tractor);
+					Player->SetDrivingState(true);
+				}
+			}
+			else
+			{
+				PC->Possess(Player);
+				Player->SetDrivingState(false);
+			}
+		}
+	}
+	bMainMenuOpen = false;
+	SetMenuInput(false);
+}
+
+void AOffeneWeiteGameMode::SaveCurrentGame()
+{
+	if (SaveData == nullptr) SaveData = Cast<UOffeneWeiteSaveGame>(UGameplayStatics::CreateSaveGameObject(UOffeneWeiteSaveGame::StaticClass()));
+	if (!SaveData) return;
+	SaveData->MasterVolume = MasterVolume;
+	SaveData->bBorderlessFullscreen = bBorderlessFullscreen;
+	SaveData->CameraSensitivity = CameraSensitivity;
+	if (bWorldStarted)
+	{
+		if (AOffeneWeitePlayerCharacter* Player = GetPlayerCharacter())
+		{
+			SaveData->PlayerLocation = Player->GetActorLocation();
+			APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+			SaveData->bWasDriving = PC && Cast<AOffeneWeiteTractor>(PC->GetPawn());
+			SaveData->ActiveTractorIndex = Player->GetActiveTractorIndex();
+		SaveData->TractorLocations.Reset();
+		SaveData->MachineLocations.Reset();
+		SaveData->TractorDirections.Reset();
+			for (AOffeneWeiteTractor* Tractor : Player->GetTractors())
+			{
+				if (!Tractor) continue;
+			SaveData->TractorLocations.Add(Tractor->GetActorLocation());
+			SaveData->MachineLocations.Add(Tractor->GetMachineMapLocation());
+			SaveData->TractorDirections.Add(Tractor->IsReverseSelected() ? 1 : 0);
+				if (Tractor->GetVehicleIndex() == 0)
+				{
+				SaveData->TractorLocation = Tractor->GetActorLocation();
+				SaveData->MachineLocation = Tractor->GetMachineMapLocation();
+				SaveData->bReverseSelected = Tractor->IsReverseSelected();
+				}
+			}
+			SaveData->bHasGameSave = true;
+			bHasSavedGame = true;
+		}
+	}
+	UGameplayStatics::SaveGameToSlot(SaveData, TEXT("OffeneWeite"), 0);
+}
+
+void AOffeneWeiteGameMode::ContinueGame()
+{
+	if (!bWorldStarted) return;
+	bMainMenuOpen = false;
+	SetMenuInput(false);
+}
+
+void AOffeneWeiteGameMode::ToggleMenu()
+{
+	if (!bWorldStarted) return;
+	bMainMenuOpen = !bMainMenuOpen;
+	SetMenuInput(bMainMenuOpen);
+}
+
+void AOffeneWeiteGameMode::AdjustMasterVolume(float Delta)
+{
+	MasterVolume = FMath::Clamp(MasterVolume + Delta, 0.f, 1.f);
+	ApplyAudioVolume();
+	SaveCurrentGame();
+}
+
+void AOffeneWeiteGameMode::SetMasterVolume(float Value)
+{
+	MasterVolume = FMath::Clamp(Value, 0.f, 1.f);
+	ApplyAudioVolume();
+	SaveCurrentGame();
+}
+
+void AOffeneWeiteGameMode::SetCameraSensitivity(float Value)
+{
+	CameraSensitivity = FMath::Clamp(Value, .2f, 3.f);
+	if (AOffeneWeitePlayerCharacter* Player = GetPlayerCharacter()) Player->SetCameraSensitivity(CameraSensitivity);
+	SaveCurrentGame();
+}
+
+void AOffeneWeiteGameMode::ToggleWindowMode()
+{
+	bBorderlessFullscreen = !bBorderlessFullscreen;
+	ApplyWindowMode();
+	SaveCurrentGame();
+}
+
+void AOffeneWeiteGameMode::ApplyAudioVolume()
+{
+	if (GetWorld())
+	{
+		FAudioDeviceHandle Handle = GetWorld()->GetAudioDevice();
+		if (Handle.IsValid())
+			if (FAudioDevice* Device = Handle.GetAudioDevice()) Device->SetTransientPrimaryVolume(MasterVolume);
+	}
+}
+
+void AOffeneWeiteGameMode::ApplyWindowMode()
+{
+	if (GEngine && GEngine->GetGameUserSettings())
+	{
+		UGameUserSettings* Settings = GEngine->GetGameUserSettings();
+		Settings->SetFullscreenMode(bBorderlessFullscreen ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
+		Settings->SetScreenResolution(Settings->GetScreenResolution());
+		Settings->ApplySettings(true);
+		Settings->SaveSettings();
+	}
+}
+
+void AOffeneWeiteGameMode::ReadSaveSlot()
+{
+	if (UGameplayStatics::DoesSaveGameExist(TEXT("OffeneWeite"), 0))
+		SaveData = Cast<UOffeneWeiteSaveGame>(UGameplayStatics::LoadGameFromSlot(TEXT("OffeneWeite"), 0));
+	if (SaveData)
+	{
+		MasterVolume = SaveData->MasterVolume;
+		bBorderlessFullscreen = SaveData->bBorderlessFullscreen;
+		CameraSensitivity = FMath::Clamp(SaveData->CameraSensitivity, .2f, 3.f);
+		bHasSavedGame = SaveData->bHasGameSave;
+	}
+}
+
+void AOffeneWeiteGameMode::QuitGame()
+{
+	SaveCurrentGame();
+	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+		UKismetSystemLibrary::QuitGame(this, PC, EQuitPreference::Quit, false);
+}

@@ -1,0 +1,385 @@
+#include "OffeneWeiteTractor.h"
+#include "OffeneWeitePlayerCharacter.h"
+#include "Camera/CameraComponent.h"
+#include "Components/BoxComponent.h"
+#include "Components/InputComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMeshActor.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/ConstructorHelpers.h"
+
+AOffeneWeiteTractor::AOffeneWeiteTractor()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	Root = CreateDefaultSubobject<UBoxComponent>(TEXT("CollisionBody"));
+	SetRootComponent(Root);
+	Root->InitBoxExtent(FVector(140.f, 105.f, 125.f));
+	Root->SetCollisionProfileName(TEXT("Pawn"));
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	Hood = AddCube(TEXT("Hood"), FVector(55.f, 0.f, -10.f), FVector(1.3f, .95f, .48f));
+	Cab = AddCube(TEXT("CabRearWindow"), FVector(-114.f, 0.f, 105.f), FVector(.035f, .64f, .46f));
+	Machine = AddCube(TEXT("DiscHarrowFrame"), FVector(-270.f, 0.f, 8.f), FVector(.14f, 1.48f, .12f));
+	Machine->SetVisibility(false);
+	SetPartColor(Machine, FLinearColor(.60f, .018f, .012f, 1.f));
+	SetPartColor(Hood, FLinearColor(.12f, .34f, .12f, 1.f));
+	SetPartColor(Cab, FLinearColor(.10f, .18f, .15f, 1.f));
+	const FLinearColor TractorGreen(.16f, .42f, .12f, 1.f);
+	const FLinearColor WindowBlue(.07f, .17f, .20f, 1.f);
+	const FLinearColor DarkMetal(.12f, .14f, .12f, 1.f);
+	const FLinearColor Headlight(.92f, .78f, .37f, 1.f);
+	const auto AddDetail = [this](const TCHAR* Name, FVector Location, FVector Scale, FLinearColor Color)
+	{
+		UStaticMeshComponent* Part = AddCube(Name, Location, Scale);
+		DetailParts.Add(Part);
+		SetPartColor(Part, Color);
+		return Part;
+	};
+	AddDetail(TEXT("CabRoof"), FVector(-48.f, 0.f, 153.f), FVector(.88f, .91f, .12f), TractorGreen);
+	AddDetail(TEXT("CabWindshield"), FVector(31.f, 0.f, 105.f), FVector(.035f, .66f, .48f), WindowBlue);
+	AddDetail(TEXT("CabLeftWindow"), FVector(-47.f, -69.f, 105.f), FVector(.57f, .025f, .46f), WindowBlue);
+	AddDetail(TEXT("CabRightWindow"), FVector(-47.f, 69.f, 105.f), FVector(.57f, .025f, .46f), WindowBlue);
+	AddDetail(TEXT("CabFrontPillarLeft"), FVector(27.f, -72.f, 105.f), FVector(.065f, .06f, .58f), TractorGreen);
+	AddDetail(TEXT("CabFrontPillarRight"), FVector(27.f, 72.f, 105.f), FVector(.065f, .06f, .58f), TractorGreen);
+	AddDetail(TEXT("CabRearPillarLeft"), FVector(-112.f, -72.f, 105.f), FVector(.06f, .06f, .58f), TractorGreen);
+	AddDetail(TEXT("CabRearPillarRight"), FVector(-112.f, 72.f, 105.f), FVector(.06f, .06f, .58f), TractorGreen);
+	AddDetail(TEXT("FrontGrille"), FVector(132.f, 0.f, -12.f), FVector(.035f, .38f, .28f), DarkMetal);
+	AddDetail(TEXT("FrontBumper"), FVector(139.f, 0.f, -62.f), FVector(.15f, 1.05f, .12f), DarkMetal);
+	AddDetail(TEXT("Exhaust"), FVector(82.f, -46.f, 55.f), FVector(.055f, .055f, .62f), DarkMetal);
+	AddDetail(TEXT("HeadlightLeft"), FVector(132.f, -63.f, -5.f), FVector(.035f, .09f, .075f), Headlight);
+	AddDetail(TEXT("HeadlightRight"), FVector(132.f, 63.f, -5.f), FVector(.035f, .09f, .075f), Headlight);
+	AddDetail(TEXT("LeftStep"), FVector(-35.f, -121.f, -60.f), FVector(.58f, .16f, .07f), DarkMetal);
+	AddDetail(TEXT("RightStep"), FVector(-35.f, 121.f, -60.f), FVector(.58f, .16f, .07f), DarkMetal);
+	AddDetail(TEXT("LeftFenderFront"), FVector(78.f, -108.f, -20.f), FVector(.62f, .16f, .12f), TractorGreen);
+	AddDetail(TEXT("RightFenderFront"), FVector(78.f, 108.f, -20.f), FVector(.62f, .16f, .12f), TractorGreen);
+	AddDetail(TEXT("LeftFenderRear"), FVector(-103.f, -108.f, 24.f), FVector(.72f, .16f, .12f), TractorGreen);
+	AddDetail(TEXT("RightFenderRear"), FVector(-103.f, 108.f, 24.f), FVector(.72f, .16f, .12f), TractorGreen);
+	AddDetail(TEXT("LeftMirrorArm"), FVector(3.f, -77.f, 110.f), FVector(.045f, .045f, .38f), DarkMetal);
+	AddDetail(TEXT("RightMirrorArm"), FVector(3.f, 77.f, 110.f), FVector(.045f, .045f, .38f), DarkMetal);
+	AddDetail(TEXT("LeftMirror"), FVector(9.f, -88.f, 127.f), FVector(.16f, .045f, .12f), DarkMetal);
+	AddDetail(TEXT("RightMirror"), FVector(9.f, 88.f, 127.f), FVector(.16f, .045f, .12f), DarkMetal);
+	AddDetail(TEXT("CabBeacon"), FVector(-78.f, -40.f, 170.f), FVector(.09f, .09f, .10f), Headlight);
+	for (int32 Slat = 0; Slat < 4; ++Slat)
+		AddDetail(*FString::Printf(TEXT("GrilleSlat%d"), Slat), FVector(135.f, 0.f, -34.f + Slat * 12.f), FVector(.045f, .34f, .018f), TractorGreen);
+	DriverBody = AddDetail(TEXT("DriverBody"), FVector(-40.f, 0.f, 66.f), FVector(.32f, .28f, .70f), FLinearColor(.12f, .18f, .24f, 1.f));
+	DriverHead = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("DriverHead"));
+	DriverHead->SetupAttachment(Root);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> DriverHeadMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	if (DriverHeadMesh.Succeeded()) DriverHead->SetStaticMesh(DriverHeadMesh.Object);
+	DriverHead->SetRelativeLocation(FVector(-40.f, 0.f, 112.f));
+	DriverHead->SetRelativeScale3D(FVector(.24f));
+	DriverHead->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SetPartColor(DriverHead, FLinearColor(.72f, .52f, .36f, 1.f));
+	DriverHead->SetVisibility(false);
+	DriverBody->SetVisibility(false);
+
+	const FLinearColor ImplementRed(.60f, .018f, .012f, 1.f);
+	const FLinearColor DiscMetal(.10f, .115f, .105f, 1.f);
+	const FLinearColor RollerYellow(.75f, .45f, .008f, 1.f);
+	const auto AddImplementBox = [this](const TCHAR* Name, FVector Location, FVector Scale, FRotator Rotation, FLinearColor Color)
+	{
+		return AddImplementPart(Name, Location, Scale, Rotation, Color);
+	};
+	AddImplementBox(TEXT("HarrowFrontBeam"), FVector(0.f, 0.f, 8.f), FVector(.18f, 2.9f, .17f), FRotator::ZeroRotator, ImplementRed);
+	AddImplementBox(TEXT("HarrowRearBeam"), FVector(-105.f, 0.f, 5.f), FVector(.16f, 2.9f, .14f), FRotator::ZeroRotator, ImplementRed);
+	AddImplementBox(TEXT("HarrowCenterDrawbar"), FVector(80.f, 0.f, 18.f), FVector(1.15f, .18f, .16f), FRotator::ZeroRotator, ImplementRed);
+	AddImplementBox(TEXT("HarrowLeftBrace"), FVector(37.f, -70.f, 20.f), FVector(.55f, .12f, .12f), FRotator(0.f, 0.f, -48.f), ImplementRed);
+	AddImplementBox(TEXT("HarrowRightBrace"), FVector(37.f, 70.f, 20.f), FVector(.55f, .12f, .12f), FRotator(0.f, 0.f, 48.f), ImplementRed);
+	for (int32 Disc = 0; Disc < 7; ++Disc)
+	{
+		const float Side = -129.f + Disc * 43.f;
+		const float OffsetX = (Disc % 2 == 0) ? 18.f : -18.f;
+		AddImplementPart(*FString::Printf(TEXT("FrontDisc%02d"), Disc), FVector(OffsetX, Side, 9.f), FVector(.34f, .34f, .065f), FRotator(90.f, 0.f, 0.f), DiscMetal, true);
+		AddImplementPart(*FString::Printf(TEXT("RearDisc%02d"), Disc), FVector(-62.f - OffsetX, Side, 9.f), FVector(.34f, .34f, .065f), FRotator(90.f, 0.f, 0.f), DiscMetal, true);
+	}
+	HarrowRoller = AddImplementPart(TEXT("YellowPackerRoller"), FVector(-140.f, 0.f, 7.f), FVector(.30f, .30f, 2.9f), FRotator(0.f, 0.f, 90.f), RollerYellow, true);
+	for (int32 Ring = 0; Ring < 13; ++Ring)
+		RollerRibs.Add(AddImplementPart(*FString::Printf(TEXT("RollerRib%02d"), Ring), FVector(-140.f, -138.f + Ring * 23.f, 7.f), FVector(.33f, .33f, .045f), FRotator(0.f, 0.f, 90.f), RollerYellow, true));
+	for (int32 Tooth = 0; Tooth < 12; ++Tooth)
+		AddImplementPart(*FString::Printf(TEXT("HarrowTine%02d"), Tooth), FVector(-80.f, -132.f + Tooth * 24.f, -14.f), FVector(.035f, .025f, .18f), FRotator(0.f, 0.f, -18.f), DiscMetal);
+	SetImplementVisible(false);
+	if (CylinderMesh.Succeeded())
+	{
+		const FVector WheelLocations[] = { FVector(95.f, -105.f, -78.f), FVector(95.f, 105.f, -78.f), FVector(-105.f, -105.f, -56.f), FVector(-105.f, 105.f, -56.f) };
+	const FLinearColor TireBlack(.035f, .045f, .04f, 1.f);
+	const FLinearColor RimRed(.65f, .055f, .035f, 1.f);
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(WheelLocations); ++Index)
+		{
+			UStaticMeshComponent* Wheel = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Wheel%d"), Index));
+			Wheel->SetupAttachment(Root);
+			Wheel->SetStaticMesh(CylinderMesh.Object);
+			Wheel->SetRelativeLocation(WheelLocations[Index]);
+			Wheel->SetRelativeRotation(FRotator(0.f, 0.f, 90.f));
+			Wheel->SetRelativeScale3D(Index < 2 ? FVector(.95f, .38f, .95f) : FVector(1.38f, .48f, 1.38f));
+		Wheel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		SetPartColor(Wheel, TireBlack);
+		UStaticMeshComponent* Hub = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("WheelHub%d"), Index));
+		Hub->SetupAttachment(Root);
+		Hub->SetStaticMesh(CylinderMesh.Object);
+		Hub->SetRelativeLocation(WheelLocations[Index] + FVector(0.f, WheelLocations[Index].Y < 0.f ? -22.f : 22.f, 0.f));
+		Hub->SetRelativeRotation(FRotator(0.f, 0.f, 90.f));
+		Hub->SetRelativeScale3D(Index < 2 ? FVector(.50f, .055f, .50f) : FVector(.72f, .06f, .72f));
+		Hub->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		SetPartColor(Hub, RimRed);
+		}
+	}
+
+	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
+	CameraBoom->SetupAttachment(Root);
+	CameraBoom->TargetArmLength = 700.f;
+	CameraBoom->SetRelativeLocation(FVector(0.f, 0.f, 220.f));
+	CameraBoom->SetRelativeRotation(FRotator(-18.f, 0.f, 0.f));
+	CameraBoom->bUsePawnControlRotation = true;
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	Camera->SetupAttachment(CameraBoom);
+	Camera->bUsePawnControlRotation = false;
+	Camera->PostProcessSettings.bOverride_AutoExposureMethod = true;
+	Camera->PostProcessSettings.AutoExposureMethod = EAutoExposureMethod::AEM_Manual;
+	Camera->PostProcessSettings.bOverride_AutoExposureBias = true;
+	Camera->PostProcessSettings.AutoExposureBias = -2.5f;
+}
+
+UStaticMeshComponent* AOffeneWeiteTractor::AddCube(const TCHAR* Name, FVector Location, FVector Scale)
+{
+	UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+	Part->SetupAttachment(Root);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Mesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	if (Mesh.Succeeded()) Part->SetStaticMesh(Mesh.Object);
+	Part->SetRelativeLocation(Location);
+	Part->SetRelativeScale3D(Scale);
+	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	return Part;
+}
+
+void AOffeneWeiteTractor::SetPartColor(UStaticMeshComponent* Part, FLinearColor Color)
+{
+	if (!Part) return;
+	UMaterialInterface* BaseMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (!BaseMaterial) BaseMaterial = UMaterial::GetDefaultMaterial(MD_Surface);
+	if (!BaseMaterial) return;
+	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(BaseMaterial, Part);
+	if (!Material) return;
+	Material->SetVectorParameterValue(TEXT("Color"), Color);
+	Part->SetMaterial(0, Material);
+}
+
+void AOffeneWeiteTractor::SetDriverVisible(bool bVisible)
+{
+	if (DriverBody) DriverBody->SetVisibility(bVisible);
+	if (DriverHead) DriverHead->SetVisibility(bVisible);
+}
+
+void AOffeneWeiteTractor::SetImplementVisible(bool bVisible)
+{
+	if (Machine) Machine->SetVisibility(bVisible);
+	for (UStaticMeshComponent* Part : ImplementParts)
+		if (Part) Part->SetVisibility(bVisible);
+}
+
+UStaticMeshComponent* AOffeneWeiteTractor::AddImplementPart(const TCHAR* Name, FVector Location, FVector Scale, FRotator Rotation, FLinearColor Color, bool bUseCylinder)
+{
+	UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+	Part->SetupAttachment(Machine);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	if (bUseCylinder && CylinderMesh.Succeeded()) Part->SetStaticMesh(CylinderMesh.Object);
+	else if (CubeMesh.Succeeded()) Part->SetStaticMesh(CubeMesh.Object);
+	Part->SetRelativeLocation(Location);
+	Part->SetRelativeRotation(Rotation);
+	Part->SetRelativeScale3D(Scale);
+	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SetPartColor(Part, Color);
+	ImplementParts.Add(Part);
+	return Part;
+}
+
+void AOffeneWeiteTractor::UpdateCultivationMarks(FVector ImplementLocation)
+{
+	if (!bEngineRunning || !bMachineAttached || !bMachineLowered || FMath::Abs(SpeedCmPerSecond) < 30.f)
+	{
+		bHasLastImplementLocation = false;
+		return;
+	}
+	if (!bHasLastImplementLocation)
+	{
+		LastImplementWorldLocation = ImplementLocation;
+		bHasLastImplementLocation = true;
+		return;
+	}
+	const FVector Travel = ImplementLocation - LastImplementWorldLocation;
+	const float Distance = FVector::Dist2D(ImplementLocation, LastImplementWorldLocation);
+	LastImplementWorldLocation = ImplementLocation;
+	if (Distance < 35.f) return;
+
+	const FVector Center((ImplementLocation.X + ImplementLocation.X - Travel.X) * .5f,
+		(ImplementLocation.Y + ImplementLocation.Y - Travel.Y) * .5f, -6.5f);
+	const float Length = FMath::Clamp(Distance + 35.f, 60.f, 220.f);
+	const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Travel.Y, Travel.X));
+	AStaticMeshActor* Mark = GetWorld()->SpawnActor<AStaticMeshActor>(Center, FRotator(0.f, Yaw, 0.f));
+	if (!Mark) return;
+	UStaticMeshComponent* Mesh = Mark->GetStaticMeshComponent();
+	Mesh->SetMobility(EComponentMobility::Movable);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+	Mark->SetActorScale3D(FVector(Length / 100.f, 2.9f, .025f));
+	SetPartColor(Mesh, FLinearColor(.17f, .085f, .035f, 1.f));
+	CultivatedSoilMarks.Add(Mark);
+	if (CultivatedSoilMarks.Num() > 240)
+	{
+		if (IsValid(CultivatedSoilMarks[0])) CultivatedSoilMarks[0]->Destroy();
+		CultivatedSoilMarks.RemoveAt(0);
+	}
+}
+
+void AOffeneWeiteTractor::BeginPlay()
+{
+	Super::BeginPlay();
+	FHitResult GroundHit;
+	const FVector TraceStart = GetActorLocation() + FVector(0.f, 0.f, 100000.f);
+	const FVector TraceEnd = GetActorLocation() - FVector(0.f, 0.f, 100000.f);
+	if (GetWorld()->LineTraceSingleByChannel(GroundHit, TraceStart, TraceEnd, ECC_Visibility))
+		SetActorLocation(GroundHit.ImpactPoint + FVector(0.f, 0.f, 117.f));
+	else if (GetActorLocation().Z < 120.f)
+		SetActorLocation(FVector(GetActorLocation().X, GetActorLocation().Y, 117.f));
+	Machine->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+	MachineMapLocation = GetActorLocation() + GetActorForwardVector() * -270.f + FVector(0.f, 0.f, -87.f);
+	Machine->SetWorldLocation(MachineMapLocation);
+	SetImplementVisible(true);
+}
+
+void AOffeneWeiteTractor::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	Super::SetupPlayerInputComponent(PlayerInputComponent);
+	PlayerInputComponent->BindAxis(TEXT("Throttle"), this, &AOffeneWeiteTractor::SetThrottle);
+	PlayerInputComponent->BindAxis(TEXT("Steering"), this, &AOffeneWeiteTractor::SetSteering);
+	PlayerInputComponent->BindAction(TEXT("Engine"), IE_Pressed, this, &AOffeneWeiteTractor::ToggleEngine);
+	PlayerInputComponent->BindAction(TEXT("Direction"), IE_Pressed, this, &AOffeneWeiteTractor::ToggleDirection);
+	PlayerInputComponent->BindAction(TEXT("ExitVehicle"), IE_Pressed, this, &AOffeneWeiteTractor::ExitVehicle);
+	PlayerInputComponent->BindAction(TEXT("Machine"), IE_Pressed, this, &AOffeneWeiteTractor::ToggleMachine);
+	PlayerInputComponent->BindAction(TEXT("MachineHeight"), IE_Pressed, this, &AOffeneWeiteTractor::ToggleMachineHeight);
+	PlayerInputComponent->BindAction(TEXT("SwitchVehicle"), IE_Pressed, this, &AOffeneWeiteTractor::SwitchVehicle);
+	PlayerInputComponent->BindAxis(TEXT("LookYaw"), this, &AOffeneWeiteTractor::TurnCameraYaw);
+	PlayerInputComponent->BindAxis(TEXT("LookPitch"), this, &AOffeneWeiteTractor::TurnCameraPitch);
+	PlayerInputComponent->BindAxis(TEXT("CameraZoom"), this, &AOffeneWeiteTractor::ZoomCamera);
+}
+
+void AOffeneWeiteTractor::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const float SafeDelta = FMath::Min(DeltaSeconds, .05f);
+	if (bEngineRunning)
+	{
+		EngineHours += SafeDelta / 3600.f;
+		SaveHoursTime += SafeDelta;
+		if (SaveHoursTime >= 60.f) SaveHoursTime = 0.f;
+		if (FMath::Abs(Throttle) <= .01f) NoThrottleSeconds += SafeDelta;
+		else NoThrottleSeconds = 0.f;
+		if (Throttle > .01f)
+		{
+			const float GearSign = bReverse ? -1.f : 1.f;
+			if (FMath::Abs(SpeedCmPerSecond) > 20.f && FMath::Sign(SpeedCmPerSecond) != GearSign)
+				SpeedCmPerSecond = FMath::FInterpTo(SpeedCmPerSecond, 0.f, SafeDelta, 4.f);
+			else
+				SpeedCmPerSecond = FMath::Clamp(SpeedCmPerSecond + GearSign * 330.f * SafeDelta, -2778.f, 2778.f);
+		}
+		else if (Throttle < -.01f) SpeedCmPerSecond = FMath::FInterpTo(SpeedCmPerSecond, 0.f, SafeDelta, 4.f);
+		else if (NoThrottleSeconds >= .65f)
+		{
+			const float StoppedSpeed = FMath::Max(0.f, FMath::Abs(SpeedCmPerSecond) - 3000.f * SafeDelta);
+			SpeedCmPerSecond = FMath::Sign(SpeedCmPerSecond) * StoppedSpeed;
+		}
+		else SpeedCmPerSecond = FMath::FInterpTo(SpeedCmPerSecond, 0.f, SafeDelta, .55f);
+		AddActorLocalRotation(FRotator(0.f, Steering * FMath::Clamp(FMath::Abs(SpeedCmPerSecond) / 800.f, 0.f, 1.f) * 48.f * SafeDelta, 0.f));
+		AddActorWorldOffset(GetActorForwardVector() * SpeedCmPerSecond * SafeDelta, false);
+		const FVector Position = GetActorLocation();
+		const FVector BoundedPosition(FMath::Clamp(Position.X, -199500.f, 199500.f), FMath::Clamp(Position.Y, -199500.f, 199500.f), Position.Z);
+		if (!Position.Equals(BoundedPosition, .1f))
+		{
+			SetActorLocation(BoundedPosition, false, nullptr, ETeleportType::TeleportPhysics);
+			SpeedCmPerSecond = 0.f;
+		}
+		EngineStartTime += SafeDelta;
+	}
+	else SpeedCmPerSecond = FMath::FInterpTo(SpeedCmPerSecond, 0.f, SafeDelta, 2.5f);
+	const float TargetRpm = !bEngineRunning ? 0.f
+		: EngineStartTime < 1.2f ? 1000.f
+		: Throttle > .05f || GetSpeedKmh() > .5f ? 1800.f
+		: 800.f;
+	EngineRpm = FMath::FInterpTo(EngineRpm, TargetRpm, SafeDelta, 3.5f);
+	if (Machine && bMachineAttached) Machine->SetRelativeLocation(FVector(-270.f, 0.f, bMachineLowered ? -117.f : -77.f));
+	if (HarrowRoller && bMachineAttached && FMath::Abs(SpeedCmPerSecond) > 1.f)
+	{
+		const float RollDegrees = SpeedCmPerSecond / 24.f * SafeDelta * (180.f / PI);
+		HarrowRoller->AddLocalRotation(FRotator(RollDegrees, 0.f, 0.f));
+		for (UStaticMeshComponent* Rib : RollerRibs)
+			if (Rib) Rib->AddLocalRotation(FRotator(RollDegrees, 0.f, 0.f));
+	}
+	if (Machine && bMachineAttached && bMachineLowered)
+		UpdateCultivationMarks(Machine->GetComponentTransform().TransformPosition(FVector(-140.f, 0.f, -28.f)));
+	else bHasLastImplementLocation = false;
+}
+
+void AOffeneWeiteTractor::ToggleEngine()
+{
+	if (bEngineRunning && FMath::Abs(SpeedCmPerSecond) > 25.f) return;
+	bEngineRunning = !bEngineRunning;
+	if (bEngineRunning) EngineStartTime = 0.f;
+	else SpeedCmPerSecond = 0.f;
+}
+
+void AOffeneWeiteTractor::ToggleDirection() { bReverse = !bReverse; }
+void AOffeneWeiteTractor::TurnCameraYaw(float Value) { AddControllerYawInput(Value * CameraSensitivity); }
+void AOffeneWeiteTractor::TurnCameraPitch(float Value) { AddControllerPitchInput(Value * CameraSensitivity); }
+void AOffeneWeiteTractor::ZoomCamera(float Value)
+{
+	if (FMath::Abs(Value) > KINDA_SMALL_NUMBER)
+		CameraBoom->TargetArmLength = FMath::Clamp(CameraBoom->TargetArmLength - Value * 140.f * CameraSensitivity, 350.f, 1400.f);
+}
+void AOffeneWeiteTractor::SwitchVehicle()
+{
+	if (DriverCharacter) DriverCharacter->SwitchVehicle(this);
+}
+void AOffeneWeiteTractor::ExitVehicle()
+{
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (PlayerController && DriverCharacter)
+	{
+		Throttle = 0.f;
+		Steering = 0.f;
+		NoThrottleSeconds = 0.f;
+		SetDriverVisible(false);
+		const FVector ExitLocation = GetActorLocation() + GetActorRightVector() * 230.f + FVector(0.f, 0.f, 110.f);
+		DriverCharacter->SetActorLocation(ExitLocation, false, nullptr, ETeleportType::TeleportPhysics);
+		DriverCharacter->SetDrivingState(false);
+		PlayerController->Possess(DriverCharacter);
+		DriverCharacter->SetTractor(this);
+	}
+}
+void AOffeneWeiteTractor::ToggleMachine()
+{
+	if (bMachineAttached)
+	{
+		bMachineAttached = false;
+		bMachineLowered = false;
+		bHasLastImplementLocation = false;
+		Machine->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+		MachineMapLocation = Machine->GetComponentLocation();
+		SetImplementVisible(true);
+		return;
+	}
+	if (FVector::Dist2D(GetActorLocation(), MachineMapLocation) > 580.f) return;
+	bMachineAttached = true;
+	Machine->AttachToComponent(Root, FAttachmentTransformRules::KeepWorldTransform);
+	Machine->SetRelativeLocation(FVector(-270.f, 0.f, bMachineLowered ? -117.f : -77.f));
+	SetImplementVisible(true);
+}
+void AOffeneWeiteTractor::ToggleMachineHeight() { if (bMachineAttached) { bMachineLowered = !bMachineLowered; bHasLastImplementLocation = false; } }
+float AOffeneWeiteTractor::GetSpeedKmh() const { return FMath::Abs(SpeedCmPerSecond) * .036f; }
+int32 AOffeneWeiteTractor::GetEngineRpm() const
+{
+	return FMath::RoundToInt(EngineRpm / 10.f) * 10;
+}

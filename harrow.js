@@ -1,6 +1,6 @@
 'use strict';
 
-window.createDiscHarrow = function createDiscHarrow(THREE, scene, tractor) {
+window.createDiscHarrow = function createDiscHarrow(THREE, scene, tractor, groundHeightAt = () => 0) {
   const workingWidth = 4.25;
   const root = new THREE.Group();
   const parts = new THREE.Group();
@@ -167,20 +167,24 @@ window.createDiscHarrow = function createDiscHarrow(THREE, scene, tractor) {
 
     const baseSlot = tileCount === soilCapacity ? (oldestTile + tileCount - 1) % soilCapacity : slot;
     const base = new THREE.Color().setHSL(.055 + Math.random() * .01, .53 + Math.random() * .08, .145 + Math.random() * .035);
-    setInstance(soilBase, baseSlot, center.x, center.z, yaw, .004, workingWidth, length + .045, base);
+    setInstance(soilBase, baseSlot, center.x, center.z, yaw, groundHeightAt(center.x, center.z) + .004, workingWidth, length + .045, base);
 
     const furrowColor = new THREE.Color('#80583a');
     const fleckColor = new THREE.Color('#b08a57');
     for (let index = 0; index < furrowsPerTile; index++) {
       const across = (index - (furrowsPerTile - 1) / 2) * .285;
       const slot = baseSlot * furrowsPerTile + index;
-      setInstance(furrows, slot, center.x - Math.cos(yaw) * across, center.z + Math.sin(yaw) * across, yaw, .007, .019, length * 1.01, index % 3 === 0 ? fleckColor : furrowColor);
+      const furrowX = center.x - Math.cos(yaw) * across;
+      const furrowZ = center.z + Math.sin(yaw) * across;
+      setInstance(furrows, slot, furrowX, furrowZ, yaw, groundHeightAt(furrowX, furrowZ) + .008, .019, length * 1.01, index % 3 === 0 ? fleckColor : furrowColor);
     }
     for (let index = 0; index < clodsPerTile; index++) {
       const across = ((index * 1.71 + Math.floor(center.x * 17) * .37) % (workingWidth - .25)) - (workingWidth - .25) / 2;
       const along = (index % 2 ? -.26 : .24);
       const color = new THREE.Color().setHSL(.075 + index * .002, .48, .14 + index * .013);
-      setInstance(clods, baseSlot * clodsPerTile + index, center.x - Math.cos(yaw) * across + Math.sin(yaw) * along, center.z + Math.sin(yaw) * across + Math.cos(yaw) * along, yaw + (index - 1) * .16, .011, .12, .055, color);
+      const clodX = center.x - Math.cos(yaw) * across + Math.sin(yaw) * along;
+      const clodZ = center.z + Math.sin(yaw) * across + Math.cos(yaw) * along;
+      setInstance(clods, baseSlot * clodsPerTile + index, clodX, clodZ, yaw + (index - 1) * .16, groundHeightAt(clodX, clodZ) + .014, .12, .055, color);
     }
     soilBase.count = Math.max(soilBase.count, baseSlot + 1);
     furrows.count = Math.max(furrows.count, (baseSlot + 1) * furrowsPerTile);
@@ -216,7 +220,7 @@ window.createDiscHarrow = function createDiscHarrow(THREE, scene, tractor) {
   let lowered = false;
   let lift = .48;
   let rollerRotation = 0;
-  const raisedParkPosition = tractor.root.localToWorld(new THREE.Vector3(2.3, 0, 3.5));
+  const raisedParkPosition = tractor.root.localToWorld(new THREE.Vector3(2.8, 0, 4.6));
   const parkedHeading = tractor.root.rotation.y;
   root.position.copy(raisedParkPosition);
   root.rotation.y = parkedHeading;
@@ -243,7 +247,7 @@ window.createDiscHarrow = function createDiscHarrow(THREE, scene, tractor) {
     detach() {
       if (!attached) return;
       scene.attach(root);
-      root.position.y = 0;
+      root.position.y = groundHeightAt(root.position.x, root.position.z) + lift;
       root.updateMatrixWorld(true);
       attached = false;
       lowered = false;
@@ -261,7 +265,7 @@ window.createDiscHarrow = function createDiscHarrow(THREE, scene, tractor) {
     update(delta, speed) {
       const target = lowered ? 0 : .48;
       lift += (target - lift) * (1 - Math.exp(-5 * delta));
-      root.position.y = lift;
+      root.position.y = lift + (attached ? 0 : groundHeightAt(root.position.x, root.position.z));
       if (attached) {
         rollerRotation += speed * delta / .36;
         roller.rotation.x = rollerRotation;
